@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Public profile and basic metadata for a registered learner",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Unique identifier of the user (Firebase Auth UID)"
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the user account was initialized"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Admin status indicators locked strictly down to admin roles",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator"
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address of the administrator"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when admin privilege was registered"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Progress": {
+      "title": "Learning Progress",
+      "description": "Tracks validation of modules and quizzes by learners",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Reference UID of the learner"
+        },
+        "lessonId": {
+          "type": "string",
+          "description": "ID of the validated lesson (1 through 14)"
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the quiz has been successfully completed and validated"
+        },
+        "score": {
+          "type": "number",
+          "description": "Highest score achieved in the lesson quiz (out of 5)"
+        },
+        "validatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the module was first or last successfully completed"
+        }
+      },
+      "required": ["userId", "lessonId", "completed", "score", "validatedAt"]
+    },
+    "Course": {
+      "title": "CSS Course Lesson",
+      "description": "Mutable structured lesson content that can be updated by the administrator",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique slug or ID of the lesson"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the lesson"
+        },
+        "part": {
+          "type": "string",
+          "description": "The category or part of the curriculum (e.g., 'Partie 1')"
+        },
+        "content": {
+          "type": "string",
+          "description": "Rich markdown content of the lesson"
+        },
+        "order": {
+          "type": "number",
+          "description": "Sorting order of the lesson"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last editing state"
+        }
+      },
+      "required": ["id", "title", "part", "content", "order", "updatedAt"]
+    },
+    "Quiz": {
+      "title": "CSS Quiz Data",
+      "description": "List of questions for a lesson's validation test",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Lesson ID associated with this quiz"
+        },
+        "questions": {
+          "type": "array",
+          "description": "Bound array of 5 styled multiple choice questions"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last quiz edit"
+        }
+      },
+      "required": ["id", "questions", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Individual user profiles containing non-PII and verification fields"
+    },
+    "/admins/{userId}": {
+      "schema": "Admin",
+      "description": "Admin status indicators. Only available to authorized managers"
+    },
+    "/users/{userId}/progress/{lessonId}": {
+      "schema": "Progress",
+      "description": "Nested records of validated chapters with corresponding final scores"
+    },
+    "/courses/{courseId}": {
+      "schema": "Course",
+      "description": "Courses stored in Firestore for real-time adjustments by administrators"
+    },
+    "/quizzes/{courseId}": {
+      "schema": "Quiz",
+      "description": "Quizzes stored in Firestore for active admin management"
+    }
+  }
+}

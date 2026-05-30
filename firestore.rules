@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net - Deny all reads/writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- REUSABLE SECURITY PRIMITIVES ---
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Role-based Access Control via trusted database document (No client-claims dependency)
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- DATA VALIDATION BLUEPRINTS ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+             data.keys().size() == 3 &&
+             data.uid == request.auth.uid &&
+             data.email is string &&
+             data.email.size() <= 256;
+    }
+
+    function isValidProgress(data) {
+      return data.keys().hasAll(['userId', 'lessonId', 'completed', 'score', 'validatedAt']) &&
+             data.keys().size() == 5 &&
+             data.userId == request.auth.uid &&
+             data.lessonId is string &&
+             data.lessonId.size() <= 64 &&
+             data.completed is bool &&
+             data.score is number &&
+             data.score >= 0 &&
+             data.score <= 10;
+    }
+
+    function isValidCourse(data) {
+      return data.keys().hasAll(['id', 'title', 'part', 'content', 'order', 'updatedAt']) &&
+             data.keys().size() == 6 &&
+             data.id is string &&
+             data.id.size() <= 64 &&
+             data.title is string &&
+             data.title.size() <= 256 &&
+             data.part is string &&
+             data.part.size() <= 128 &&
+             data.content is string &&
+             data.content.size() <= 100000 &&
+             data.order is number;
+    }
+
+    function isValidQuiz(data) {
+      return data.keys().hasAll(['id', 'questions', 'updatedAt']) &&
+             data.keys().size() == 3 &&
+             data.id is string &&
+             data.id.size() <= 64 &&
+             data.questions is list &&
+             data.questions.size() <= 20;
+    }
+
+    // --- MATCH BLOCKS & ACCESS CONTROLS ---
+
+    // USERS COLLECTION
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isOwner(userId) && isValidUser(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['email'])
+      );
+      allow delete: if isAdmin();
+
+      // NESTED PROGRESS SUBCOLLECTION
+      match /progress/{lessonId} {
+        allow get: if isOwner(userId) || isAdmin();
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) && 
+                         isValidId(lessonId) && 
+                         isValidProgress(incoming()) && 
+                         incoming().validatedAt == request.time;
+                         
+        allow update: if isOwner(userId) && 
+                         isValidId(lessonId) && 
+                         isValidProgress(incoming()) && 
+                         incoming().validatedAt == request.time && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'score', 'validatedAt'])
+                         );
+                         
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // ADMINS COLLECTION
+    match /admins/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false; // Only manageable directly via Google Cloud console / credentials
+    }
+
+    // COURSES COLLECTION
+    match /courses/{courseId} {
+      allow read: if true; // Publicly available to all learners (guests included)
+      
+      allow create: if isAdmin() && 
+                       isValidId(courseId) && 
+                       isValidCourse(incoming()) && 
+                       incoming().updatedAt == request.time;
+                       
+      allow update: if isAdmin() && 
+                       isValidId(courseId) && 
+                       isValidCourse(incoming()) && 
+                       incoming().updatedAt == request.time && (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'part', 'order', 'updatedAt'])
+                       );
+                       
+      allow delete: if isAdmin() && isValidId(courseId);
+    }
+
+    // QUIZZES COLLECTION
+    match /quizzes/{courseId} {
+      allow read: if true; // Publicly available for active tests
+
+      allow create: if isAdmin() && 
+                       isValidId(courseId) && 
+                       isValidQuiz(incoming()) && 
+                       incoming().updatedAt == request.time;
+                       
+      allow update: if isAdmin() && 
+                       isValidId(courseId) && 
+                       isValidQuiz(incoming()) && 
+                       incoming().updatedAt == request.time && (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['questions', 'updatedAt'])
+                       );
+                       
+      allow delete: if isAdmin() && isValidId(courseId);
+    }
+  }
+}

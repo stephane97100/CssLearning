@@ -1,0 +1,6 @@
+{
+  "name": "Apprendre le CSS",
+  "description": "Application web d'apprentissage interactive du CSS avec cours, quiz de validation et atelier de codage en temps réel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
